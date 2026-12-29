@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createPublicKey } from "node:crypto";
+import { sanitizeErrorMessage } from "./error-message.js";
 import { verifyDownloadToken } from "../../shared/download-token.js";
 import { getPlatformFromUrl } from "../../shared/media-url.js";
 
@@ -254,7 +255,10 @@ async function handleRequest(
   } catch (error) {
     console.error(
       "Download request failed:",
-      error instanceof Error ? error.name : "UnknownError",
+      sanitizeErrorMessage(
+        error instanceof Error ? error.message : "Unknown failure.",
+        claims.url,
+      ),
     );
     if (!response.headersSent) {
       sendJson(response, 502, { error: "The source video could not be prepared." });
