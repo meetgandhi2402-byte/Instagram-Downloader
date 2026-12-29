@@ -2,7 +2,7 @@ services:
   - type: web
     name: download-anything-backend
     runtime: node
-    plan: starter
+    plan: free
     region: singapore
     buildCommand: cd worker && npm run install:render && npm run build
     startCommand: cd worker && npm start
