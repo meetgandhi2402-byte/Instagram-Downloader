@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   getPlatformFromUrl,
   type Platform,
@@ -84,6 +84,8 @@ export default function DownloadApp() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"error" | "success" | "">("");
+  const downloadPending = useRef(false);
+  const downloadFrame = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     const sections = document.querySelectorAll<HTMLElement>(".reveal");
@@ -142,14 +144,8 @@ export default function DownloadApp() {
       return;
     }
 
-    const downloadWindow = window.open("about:blank", "_blank");
-    if (!downloadWindow) {
-      setMessage("Allow pop-ups to start the download in a new tab.");
-      setMessageType("error");
-      return;
-    }
-
     setLoading(true);
+    downloadPending.current = false;
     try {
       const response = await fetch("/api/download-token", {
         method: "POST",
@@ -170,22 +166,22 @@ export default function DownloadApp() {
         throw new Error("The download service returned an invalid response.");
       }
 
-      const form = downloadWindow.document.createElement("form");
+      const form = document.createElement("form");
       form.method = "POST";
-      form.action = result.downloadUrl;
-      form.target = "_self";
-      const tokenInput = downloadWindow.document.createElement("input");
+      form.action = "/api/download";
+      form.target = "download-frame";
+      const tokenInput = document.createElement("input");
       tokenInput.type = "hidden";
       tokenInput.name = "token";
       tokenInput.value = result.token;
       form.append(tokenInput);
-      downloadWindow.document.body.append(form);
+      document.body.append(form);
+      downloadPending.current = true;
       form.submit();
       form.remove();
-      setMessage("Your download has started in a new tab.");
+      setMessage("Your download is being prepared. Check your browser downloads.");
       setMessageType("success");
     } catch (error) {
-      downloadWindow.close();
       setMessage(
         error instanceof Error ? error.message : "The download could not be completed.",
       );
@@ -193,6 +189,30 @@ export default function DownloadApp() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function handleDownloadFrameLoad() {
+    if (!downloadPending.current) return;
+
+    const frameDocument = downloadFrame.current?.contentDocument;
+    if (!frameDocument) return;
+
+    const contentType = frameDocument.contentType.toLowerCase();
+    if (contentType.startsWith("video/") || contentType === "application/octet-stream") {
+      downloadPending.current = false;
+      return;
+    }
+
+    try {
+      const payload = JSON.parse(frameDocument.body.textContent ?? "") as {
+        error?: string;
+      };
+      setMessage(payload.error || "The download could not be completed.");
+    } catch {
+      setMessage("The download service returned an unreadable response.");
+    }
+    setMessageType("error");
+    downloadPending.current = false;
   }
 
   return (
@@ -291,8 +311,7 @@ export default function DownloadApp() {
               <button className="download-button" type="submit" disabled={loading}>
                 {loading ? (
                   <>
-                    <span className="spinner" aria-hidden="true" />
-                    Preparing your video…
+                    Preparing download…
                   </>
                 ) : (
                   <>
@@ -300,6 +319,14 @@ export default function DownloadApp() {
                   </>
                 )}
               </button>
+              {loading && (
+                <div
+                  className="loading-bar"
+                  role="progressbar"
+                  aria-label="Preparing your download"
+                  aria-valuetext="Preparing your download"
+                />
+              )}
 
               <p
                 className={`form-message ${messageType}`}
@@ -368,6 +395,16 @@ export default function DownloadApp() {
           </div>
         </section>
       </main>
+
+      <iframe
+        ref={downloadFrame}
+        className="download-frame"
+        name="download-frame"
+        title="Download response"
+        aria-hidden="true"
+        tabIndex={-1}
+        onLoad={handleDownloadFrameLoad}
+      />
 
       <footer className="site-footer">
         <a className="brand footer-brand" href="#home">
