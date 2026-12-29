@@ -9,7 +9,10 @@ import { createRequire } from "node:module";
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createPublicKey } from "node:crypto";
-import { sanitizeErrorMessage } from "./error-message.js";
+import {
+  isRateLimitError,
+  sanitizeErrorMessage,
+} from "./error-message.js";
 import { verifyDownloadToken } from "../../shared/download-token.js";
 import { getPlatformFromUrl } from "../../shared/media-url.js";
 
@@ -261,7 +264,16 @@ async function handleRequest(
       ),
     );
     if (!response.headersSent) {
-      sendJson(response, 502, { error: "The source video could not be prepared." });
+      if (isRateLimitError(error)) {
+        sendJson(response, 429, {
+          error:
+            "The video platform is temporarily rate-limiting this server. Try the direct video URL or try again later.",
+        });
+      } else {
+        sendJson(response, 502, {
+          error: "The source video could not be prepared.",
+        });
+      }
     } else {
       response.destroy();
     }

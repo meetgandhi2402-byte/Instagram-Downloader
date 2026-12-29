@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeErrorMessage } from "../src/error-message";
+import {
+  isRateLimitError,
+  sanitizeErrorMessage,
+} from "../src/error-message";
 
 describe("sanitizeErrorMessage", () => {
   it("redacts video URLs and flattens untrusted log text", () => {
@@ -20,5 +23,20 @@ describe("sanitizeErrorMessage", () => {
     expect(
       sanitizeErrorMessage("x".repeat(1_100), "https://example.com/video"),
     ).toHaveLength(1_000);
+  });
+});
+
+describe("isRateLimitError", () => {
+  it("recognizes extractor HTTP 429 errors", () => {
+    expect(
+      isRateLimitError(
+        new Error("Unable to download webpage: HTTP Error 429: Too Many Requests"),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not classify other failures as rate limits", () => {
+    expect(isRateLimitError(new Error("HTTP Error 403: Forbidden"))).toBe(false);
+    expect(isRateLimitError("HTTP Error 429: Too Many Requests")).toBe(false);
   });
 });

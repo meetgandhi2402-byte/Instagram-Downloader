@@ -11,3 +11,10 @@ export function sanitizeErrorMessage(message: string, videoUrl: string): string 
     .trim()
     .slice(0, MAX_LOG_ERROR_LENGTH);
 }
+
+export function isRateLimitError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /\bHTTP Error 429\b|\b429 Too Many Requests\b/i.test(error.message)
+  );
+}
