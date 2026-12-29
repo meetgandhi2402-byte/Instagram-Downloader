@@ -77,6 +77,8 @@ function Stars({ rating }: { rating: number }) {
   );
 }
 
+type DownloadCompletion = "started" | "failed" | "timeout";
+
 export default function DownloadApp() {
   const [url, setUrl] = useState("");
   const [platform, setPlatform] = useState<Platform | null>(null);
@@ -86,6 +88,9 @@ export default function DownloadApp() {
   const [messageType, setMessageType] = useState<"error" | "success" | "">("");
   const downloadPending = useRef(false);
   const downloadFrame = useRef<HTMLIFrameElement>(null);
+  const downloadCompletion = useRef<
+    ((result: DownloadCompletion) => void) | null
+  >(null);
 
   useEffect(() => {
     const sections = document.querySelectorAll<HTMLElement>(".reveal");
@@ -125,6 +130,38 @@ export default function DownloadApp() {
       setMessage("Clipboard access is unavailable. Paste your link in the box.");
       setMessageType("error");
     }
+  }
+
+  function waitForDownloadStart(requestId: string): Promise<DownloadCompletion> {
+    const cookieName = `download_started_${requestId}`;
+
+    return new Promise((resolve) => {
+      const timerIds = { interval: 0, timeout: 0 };
+      const complete = (result: DownloadCompletion) => {
+        window.clearInterval(timerIds.interval);
+        window.clearTimeout(timerIds.timeout);
+        if (downloadCompletion.current === complete) {
+          downloadCompletion.current = null;
+        }
+        resolve(result);
+      };
+
+      downloadCompletion.current = complete;
+      timerIds.interval = window.setInterval(() => {
+        const statusCookie = document.cookie
+          .split("; ")
+          .find((cookie) => cookie.startsWith(`${cookieName}=`));
+        if (!statusCookie) return;
+
+        const secure = window.location.protocol === "https:" ? "; Secure" : "";
+        document.cookie = `${cookieName}=; Max-Age=0; Path=/; SameSite=Strict${secure}`;
+        complete("started");
+      }, 100);
+      timerIds.timeout = window.setTimeout(
+        () => complete("timeout"),
+        180_000,
+      );
+    });
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -175,18 +212,35 @@ export default function DownloadApp() {
       tokenInput.name = "token";
       tokenInput.value = result.token;
       form.append(tokenInput);
+      const requestId = crypto.randomUUID();
+      const requestIdInput = document.createElement("input");
+      requestIdInput.type = "hidden";
+      requestIdInput.name = "requestId";
+      requestIdInput.value = requestId;
+      form.append(requestIdInput);
       document.body.append(form);
       downloadPending.current = true;
       form.submit();
       form.remove();
-      setMessage("Your download is being prepared. Check your browser downloads.");
-      setMessageType("success");
+      setMessage("");
+      setMessageType("");
+      const completion = await waitForDownloadStart(requestId);
+      if (completion === "timeout") {
+        throw new Error("The download is taking longer than expected. Please try again.");
+      }
+      if (completion === "started") {
+        downloadPending.current = false;
+        setMessage("Download started. Check your browser downloads.");
+        setMessageType("success");
+      }
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "The download could not be completed.",
       );
       setMessageType("error");
     } finally {
+      downloadPending.current = false;
+      downloadCompletion.current?.("failed");
       setLoading(false);
     }
   }
@@ -200,6 +254,7 @@ export default function DownloadApp() {
     const contentType = frameDocument.contentType.toLowerCase();
     if (contentType.startsWith("video/") || contentType === "application/octet-stream") {
       downloadPending.current = false;
+      downloadCompletion.current?.("started");
       return;
     }
 
@@ -213,6 +268,7 @@ export default function DownloadApp() {
     }
     setMessageType("error");
     downloadPending.current = false;
+    downloadCompletion.current?.("failed");
   }
 
   return (
@@ -311,7 +367,8 @@ export default function DownloadApp() {
               <button className="download-button" type="submit" disabled={loading}>
                 {loading ? (
                   <>
-                    Preparing download…
+                    <span className="spinner" aria-hidden="true" />
+                    Downloading…
                   </>
                 ) : (
                   <>
@@ -319,14 +376,6 @@ export default function DownloadApp() {
                   </>
                 )}
               </button>
-              {loading && (
-                <div
-                  className="loading-bar"
-                  role="progressbar"
-                  aria-label="Preparing your download"
-                  aria-valuetext="Preparing your download"
-                />
-              )}
 
               <p
                 className={`form-message ${messageType}`}

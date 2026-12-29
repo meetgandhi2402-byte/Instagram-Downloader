@@ -1,4 +1,6 @@
 const MAX_FORM_BODY_BYTES = 16_384;
+const REQUEST_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function errorResponse(message: string, status: number): Response {
   return Response.json(
@@ -41,9 +43,14 @@ export async function POST(request: Request) {
     return errorResponse("The download request is too large.", 413);
   }
 
-  const token = new URLSearchParams(rawBody).get("token");
+  const form = new URLSearchParams(rawBody);
+  const token = form.get("token");
+  const requestId = form.get("requestId");
   if (!token || token.length > MAX_FORM_BODY_BYTES) {
     return errorResponse("The download authorization is missing.", 400);
+  }
+  if (!requestId || !REQUEST_ID_PATTERN.test(requestId)) {
+    return errorResponse("The download request is invalid.", 400);
   }
 
   const renderApiUrl = process.env.RENDER_API_URL;
@@ -85,6 +92,13 @@ export async function POST(request: Request) {
     for (const headerName of ["content-type", "content-disposition"]) {
       const value = upstream.headers.get(headerName);
       if (value) headers.set(headerName, value);
+    }
+    if (upstream.ok && upstream.headers.has("content-disposition")) {
+      const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+      headers.append(
+        "set-cookie",
+        `download_started_${requestId}=1; Path=/; Max-Age=60; SameSite=Strict${secure}`,
+      );
     }
 
     return new Response(upstream.body, {

@@ -13,7 +13,10 @@ function makeRequest(origin = "https://download.test") {
       "content-type": "application/x-www-form-urlencoded",
       origin,
     },
-    body: new URLSearchParams({ token: "signed-token" }),
+    body: new URLSearchParams({
+      token: "signed-token",
+      requestId: "123e4567-e89b-42d3-a456-426614174000",
+    }),
   });
 }
 
@@ -37,6 +40,9 @@ describe("POST /api/download", () => {
     expect(response.headers.get("content-type")).toBe("video/mp4");
     expect(response.headers.get("content-disposition")).toBe(
       'attachment; filename="video.mp4"',
+    );
+    expect(response.headers.get("set-cookie")).toContain(
+      "download_started_123e4567-e89b-42d3-a456-426614174000=1",
     );
     await expect(response.text()).resolves.toBe("video bytes");
     expect(fetcher).toHaveBeenCalledWith(
