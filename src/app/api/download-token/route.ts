@@ -1,5 +1,9 @@
 import { createDownloadToken } from "../../../../shared/download-token";
 import { getPlatformFromUrl } from "@/lib/media-url";
+import {
+  InstagramShareResolutionError,
+  resolveInstagramShareUrl,
+} from "@/lib/instagram-share";
 
 export const runtime = "nodejs";
 
@@ -38,7 +42,8 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!getPlatformFromUrl(payload.url)) {
+  const platform = getPlatformFromUrl(payload.url);
+  if (!platform) {
     return Response.json(
       { error: "Use a valid HTTPS YouTube or Instagram video link." },
       { status: 400 },
@@ -73,8 +78,30 @@ export async function POST(request: Request) {
     );
   }
 
+  let videoUrl = payload.url;
+  if (platform === "instagram") {
+    try {
+      videoUrl = await resolveInstagramShareUrl(videoUrl);
+    } catch (error) {
+      if (error instanceof InstagramShareResolutionError) {
+        return Response.json(
+          { error: error.message },
+          { status: error.statusCode },
+        );
+      }
+      console.error(
+        "Instagram share link resolution failed:",
+        error instanceof Error ? error.name : "UnknownError",
+      );
+      return Response.json(
+        { error: "Could not resolve this Instagram share link." },
+        { status: 502 },
+      );
+    }
+  }
+
   try {
-    const token = createDownloadToken(payload.url, privateKey);
+    const token = createDownloadToken(videoUrl, privateKey);
     return Response.json({ token, downloadUrl: downloadUrl.toString() });
   } catch (error) {
     console.error(

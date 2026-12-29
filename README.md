@@ -6,6 +6,7 @@ An original Next.js app with a separate Render streaming service for public YouT
 
 - The application does not impose a video duration or file-size cap.
 - The Render service streams media directly to the browser and does not intentionally save video files.
+- Instagram `/share/...` links are resolved to their canonical Reel or post URL before the download token is issued.
 - Render documents a maximum 100-minute HTTP response duration. A long video may fail if the transfer does not finish within that window.
 - The selected Render Free instance spins down after 15 minutes without inbound traffic and can take about a minute to wake. Free instance hours and outbound bandwidth are also limited, so long downloads are not guaranteed.
 - Each running worker instance accepts at most two downloads at once as a capacity safeguard.
